@@ -105,6 +105,30 @@ pnpm build
 
 在本地与服务器上同时删除对应的 `.md`，然后重新构建。`scp` / `rsync` 默认不会删除服务器上多出来的文件，必须手动移除。
 
+### 2.5 Bilibili 视频卡片
+
+文章内用指令插入视频卡片：
+
+```md
+::bilibili{bvid="BV1GaJU65EoM"}
+```
+
+卡片展示封面、标题、UP主、播放/点赞/收藏量与发布日期，点击跳转 B 站，不内嵌播放器。
+
+维护步骤：
+
+1. 本地 `pnpm dev` 会自动补抓缺失的视频数据，已有数据直接复用。
+2. 新增或修改视频卡片后，先执行 `pnpm bilibili-cards` 刷新统计，生成 `src/constants/bilibili-data.json`。
+3. 把该 JSON 上传到服务器，`pnpm build` 不再请求 B 站接口：
+
+   ```powershell
+   scp .\src\constants\bilibili-data.json ubuntu@124.223.166.233:/var/www/blog_firefly/src/constants/
+   ```
+
+   如果 JSON 已提交到 Git，也可以随模板代码一起更新。只通过 scp 上传时，后续 `git reset --hard` 会用仓库版本覆盖它，需要重新上传。
+4. 服务器正常执行 `pnpm build` 即可，数据只来自上传的 JSON。
+5. 抓取失败时本地保留旧缓存；从未成功抓取过则卡片显示「视频信息暂不可用」。检查本机能否访问 `api.bilibili.com`，并查看 `pnpm bilibili-cards` 输出里的 `[BILIBILI-CARD]`。
+
 ---
 
 ## 3. 动态维护
@@ -352,6 +376,7 @@ ls dist/assets/music/
 | 修改站点配置 | 上传 `src/config/*` 对应文件，然后 `pnpm build` |
 | 修改依赖 | 服务器先 `pnpm install`，再 `pnpm build` |
 | 删除文章 | 本地删除后，服务器手动删除对应文件，再 `pnpm build` |
+| 新增/修改 Bilibili 视频卡片 | 本地 `pnpm bilibili-cards` 刷新数据，上传 `src/constants/bilibili-data.json`，再 `pnpm build` |
 | 新增/修改动态 | 与文章相同，用 `scp` / `rsync` 上传到服务器 `src/content/dynamic/`，再 `pnpm build` |
 | 删除动态 | 本地与服务器同时删除对应 md，再 `pnpm build` |
 | 修改相册封面/名称 | 修改 `src/config/galleryConfig.ts`，上传后重新构建 |
@@ -613,6 +638,7 @@ pnpm build
 | 页面样式错乱 | 是否直接修改了 `dist/`；应修改 `src/` 后重新构建 |
 | 搜索无结果 | 是否使用完整 `pnpm build`（包含 Pagefind），而不是仅 `astro build` |
 | 侧边栏没有访问量 | 是否加载了 `~/.umami-stats.env`，服务器是否有 `psql`，构建日志有无 `[UMAMI-STATS]`，见 7.2 节 |
+| Bilibili 卡片显示「视频信息暂不可用」 | 本地 `pnpm bilibili-cards` 是否成功；服务器上的 `src/constants/bilibili-data.json` 是否已上传，见 2.5 节 |
 | `pnpm build` 被杀 | 内存不足，增加 swap 或升级服务器 |
 | `git pull` 冲突 | 先还原 `src/constants/lqips.json`、`src/constants/github-card-data.json` |
 | `git clean -fdx` 后文章/动态消失 | 该命令会删除未入库文件，需从备份恢复 `src/content/posts`、`src/content/dynamic` |

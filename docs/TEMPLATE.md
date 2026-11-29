@@ -370,6 +370,7 @@ pnpm new-d "今天把博客部署上线了"
 | 图片网格 | `[grid]` … `[/grid]` 包裹多张图片 | `markdown-extended.md` |
 | Wiki Link（自动文章卡片/行内链接） | `[[文章id]]`、`[[文章id\|显示文字]]`；id 可写 slug、相对 `posts` 的文件路径或唯一裸文件名 | `guide/firefly-wiki-link.md` |
 | GitHub 仓库卡片 | `::github{repo="owner/repo"}` | `markdown-extended.md` |
+| Bilibili 视频卡片 | `::bilibili{bvid="BV1xx411c7mD"}`，展示封面、标题、UP主、播放/点赞/收藏与发布日期 | `dev-log.md` |
 | Tab 代码组 | `::: code-group labels=[...]` 包裹多个代码块 | `code-examples.md` |
 | 数学公式 | `$...$`、`$$...$$`，KaTeX + mhchem | `katex-math-example.md` |
 | Mermaid | ` ```mermaid `，构建期转静态 SVG，亮暗双主题 | `markdown-mermaid.md` |
@@ -377,6 +378,8 @@ pnpm new-d "今天把博客部署上线了"
 | Expressive Code | 代码高亮、行号、折叠、语言徽章/Logo | `code-examples.md` |
 | MDX 组件 | 从 `@/components/firefly-mdx` 引入 | `mdx-example.mdx` |
 | 视频/HTML | 直接在 Markdown 中写 HTML | `video.md` |
+
+- GitHub 卡片数据在构建期由 `scripts/generate-github-card-data.ts` 写入 `src/constants/github-card-data.json`，`pnpm dev` 前需运行 `pnpm github-cards`。Bilibili 卡片数据由 `pnpm bilibili-cards` 单独生成到 `src/constants/bilibili-data.json`，`pnpm build` 不再请求 B 站接口，该 JSON 需随文章一起上传/提交；`pnpm dev` 启动时会自动补齐缺失数据。
 
 MDX 可用组件：
 
@@ -675,7 +678,7 @@ src/pages/*.astro
 | remark | `remarkWikiLink` | `[[文章]]` 链接与卡片 |
 | remark | `remarkImageGrid` | `[grid]` 图片网格 |
 | remark | `remarkExcerpt` | 摘要 |
-| remark | `remarkDirective` + `parseDirectiveNode` + `rehypeComponents` | `::github` 等指令 |
+| remark | `remarkDirective` + `parseDirectiveNode` + `rehypeComponents` | `::github` / `::bilibili` 等指令 |
 | remark | `remarkSectionize` | 标题分节 |
 | remark | `remarkMermaid` / `remarkPlantuml` | 图表源码预处理 |
 | rehype | `rehypeKatex` | KaTeX 渲染 |
