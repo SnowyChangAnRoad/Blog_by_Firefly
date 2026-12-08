@@ -55,6 +55,8 @@ interface Props {
 	ogImageHeight?: number;
 	ogImageAlt?: string;
 	hasWallpaper?: boolean;
+	// 是否注入第三方统计脚本；404 页关闭，避免扫描器命中自定义 404 页后产生假访问
+	enableAnalytics?: boolean;
 }
 
 let {
@@ -68,6 +70,7 @@ let {
 	ogImageHeight: propsOgImageHeight,
 	ogImageAlt: propsOgImageAlt,
 	hasWallpaper = false,
+	enableAnalytics = true,
 } = Astro.props;
 
 // apply a class to the body element to decide the height of the banner, only used for initial page load
@@ -162,13 +165,13 @@ const ogImageAlt = propsOgImageAlt ?? pageTitle;
     <style is:inline>
 			@layer properties, theme, base, components, utilities;
 		</style>
-    {analyticsConfig?.googleAnalyticsId && (
+    {enableAnalytics && analyticsConfig?.googleAnalyticsId && (
             <GoogleAnalytics analyticsId={analyticsConfig.googleAnalyticsId} />
     )}
-    {analyticsConfig?.microsoftClarityId && (
+    {enableAnalytics && analyticsConfig?.microsoftClarityId && (
             <MicrosoftClarity clarityId={analyticsConfig.microsoftClarityId} />
     )}
-        {analyticsConfig?.umamiAnalytics?.websiteId && (
+        {enableAnalytics && analyticsConfig?.umamiAnalytics?.websiteId && (
           <UmamiAnalytics
           websiteId={analyticsConfig.umamiAnalytics.websiteId}
           scriptUrl={analyticsConfig.umamiAnalytics.scriptUrl}
@@ -178,7 +181,7 @@ const ogImageAlt = propsOgImageAlt ?? pageTitle;
           replays={analyticsConfig.umamiAnalytics.replays}
           />
         )}
-        {analyticsConfig?.la51Analytics?.Id && (
+        {enableAnalytics && analyticsConfig?.la51Analytics?.Id && (
             <La51Analytics
             analyticsId={analyticsConfig.la51Analytics.Id}
             sdkUrl={analyticsConfig.la51Analytics?.sdkUrl}

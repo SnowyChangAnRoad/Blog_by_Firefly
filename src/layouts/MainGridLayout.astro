@@ -35,6 +35,8 @@ interface Props {
 	ogImageWidth?: number;
 	ogImageHeight?: number;
 	ogImageAlt?: string;
+	// 是否注入第三方统计脚本，透传给 Layout
+	enableAnalytics?: boolean;
 	postCategory?: string;
 	headings?: MarkdownHeading[];
 	encrypted?: boolean;
@@ -61,6 +63,7 @@ const {
 	ogImageWidth,
 	ogImageHeight,
 	ogImageAlt,
+	enableAnalytics = true,
 	postCategory,
 	headings = [],
 	encrypted = false,
@@ -93,7 +96,7 @@ const {
 } = sidebar;
 ---
 
-<Layout title={title} description={description} lang={lang} setOGTypeArticle={setOGTypeArticle} postSlug={postSlug} postCoverImage={postCoverImage} ogImageWidth={ogImageWidth} ogImageHeight={ogImageHeight} ogImageAlt={ogImageAlt} hasWallpaper={hasWallpaper}>
+<Layout title={title} description={description} lang={lang} setOGTypeArticle={setOGTypeArticle} postSlug={postSlug} postCoverImage={postCoverImage} ogImageWidth={ogImageWidth} ogImageHeight={ogImageHeight} ogImageAlt={ogImageAlt} hasWallpaper={hasWallpaper} enableAnalytics={enableAnalytics}>
 
 <slot slot="head" name="head" />
 <HeaderTopRow navbarMode={navbarMode} navbarWidthFull={navbarWidthFull} />

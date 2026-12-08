@@ -468,6 +468,7 @@ docs/
 | Umami 图表时间偏移 | 检查 `/etc/umami.env` 的 `TZ=Asia/Shanghai`、系统时区、后台站点时区，见 [UMAMI_ISSUES.md](UMAMI_ISSUES.md) |
 | Umami Realtime 空白 | 确认用 standalone server 启动、Nginx 已关 `proxy_buffering`，见 [UMAMI_ISSUES.md](UMAMI_ISSUES.md) |
 | 侧边栏没有访问量 | 服务器是否配置 `~/.umami-stats.env`，构建日志是否有 `[UMAMI-STATS]` 输出 |
+| Pages 出现 `.env` / `*.php` 等路径 | 扫描器命中 404 页并执行了统计脚本；404 页已关闭统计，见 [UMAMI_ISSUES.md](UMAMI_ISSUES.md) 第七节 |
 
 内容发布、相册、搜索、构建、Git 更新相关的问题见 [MAINTENANCE.md](MAINTENANCE.md) 的常见问题。
 
@@ -710,7 +711,7 @@ sudo systemctl start artalk
 
 ### 9.2 环境文件
 
-`/etc/umami.env`（root 600）：`BASE_PATH=/stats`、`DATABASE_URL`、`APP_SECRET`、`PORT=3001`、`HOSTNAME=127.0.0.1`、`HOME=/home/ubuntu`、`TZ=Asia/Shanghai`。
+`/etc/umami.env`（root 600）：`BASE_PATH=/stats`、`DATABASE_URL`、`APP_SECRET`、`PORT=3001`、`HOSTNAME=127.0.0.1`、`HOME=/home/ubuntu`、`TZ=Asia/Shanghai`；可选 `IGNORE_IP`（逗号分隔 IP/CIDR，排除自己的访问，见 [UMAMI_ISSUES.md](UMAMI_ISSUES.md) 第七节）。
 
 启动命令必须是 standalone server：
 

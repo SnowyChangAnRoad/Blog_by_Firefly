@@ -321,6 +321,8 @@ psql "postgresql://umami:密码@localhost:5432/umami" -c "ALTER DATABASE umami S
 
 历史数据按 UTC 存储，改时区后展示会一并校正，不需要重算。
 
+> 2026-12-08 复核：本站图表口径实际是正常的（前端请求 `timezone=Etc/GMT-8`，即 UTC+8），未见 8 小时错位；「凌晨访问」的真实来源是扫描器与真实凌晨访客，详见 [UMAMI_ISSUES.md](UMAMI_ISSUES.md) 第七节。
+
 #### Realtime 图表空白，但概览有数据
 
 先确认请求类型：打开 Realtime 页面 → DevTools → Network → 过滤 `stats`。

@@ -4,7 +4,7 @@
 > 站点：`http://124.223.166.233`（无域名，HTTP）
 > 统计后台：`http://124.223.166.233/stats`
 > 记录日期：2026-11-16
-> 状态：**未解决**，部署已完成，数据正常入库
+> 状态：**已结论**（2026-12-08），时区口径正常，垃圾数据已清理，见第七节
 
 ---
 
@@ -15,6 +15,7 @@
 - 本地 10:00 左右的访问，在图表上显示在凌晨 `00:00am` 附近。
 - 后台 `Settings` 中已选择正确时区，服务器系统时区也是 `Asia/Shanghai`。
 - 数据本身能正常统计（Overview 有 Visitors / Views）。
+- **2026-12-08 结论**：`created_at` 为 `timestamptz`，前端请求带 `timezone=Etc/GMT-8`（IANA 写法即 UTC+8），图表口径正常。此前看到的「凌晨访问」经查是真实凌晨访客与扫描器，不是 8 小时错位。
 
 ### 问题 2：Realtime 页面柱状图空白
 
@@ -234,3 +235,64 @@ curl -sL http://127.0.0.1:3001/stats | grep -o '/stats/_next/static/[^"]*\.js' |
 | `src/config/analyticsConfig.ts` | 前端脚本地址与 Website ID |
 | `docs/UMAMI_PLAN.md` | 部署与接入文档 |
 | `docs/tmp.txt` | 排查过程中的原始终端输出（可随时删除） |
+
+---
+
+## 七、结论与处置（2026-12-08）
+
+### 7.1 垃圾访问的来源
+
+扫描器请求不存在的路径（`/.env`、`/wp-json?x=1`、`/xxx.php`），Nginx 按 `error_page 404 /404.html` 返回自定义 404 页；该页当时注入了 Umami 脚本，执行后即产生一条假访问。
+
+```
+扫描 → 404 → 404 页执行统计脚本 → POST /stats/api/send → 入库
+```
+
+典型特征：路径为攻击探测路径、UA 是十年前的假 UA（如 `Android 6.0 / Chrome 99 / MicroMessenger 7.0.1`）、来源是国内云主机、时间集中在凌晨 2–5 点。
+
+### 7.2 处置
+
+**（1）404 页不再注入统计脚本**
+
+`Layout.astro` 与 `MainGridLayout.astro` 新增 `enableAnalytics` 开关（默认 `true`），`404.astro` 传 `false`，一并覆盖 Umami / GA / Clarity / 51la。已验证 `dist/404.html` 不含 `script.js`，其余页面不受影响。
+
+**（2）排除自己的访问（两层）**
+
+| 层 | 做法 | 说明 |
+| --- | --- | --- |
+| 浏览器 | 控制台执行 `localStorage.setItem('umami.disabled', 1)` | Umami 官方支持，按站点生效；清除站点数据后失效 |
+| 服务端 | `/etc/umami.env` 加 `IGNORE_IP=1.2.3.4/32,5.6.7.8/32` 后重启 `umami` | 对扫描器无效（它们会换 IP），只用于排除自己 |
+
+### 7.3 清理历史垃圾数据
+
+执行前先备份：`sudo -u postgres pg_dump -d umami | gzip > ~/umami-$(date +%F).sql.gz`。
+
+```sql
+delete from website_event
+where website_id = '320a53f1-31c8-426b-9c13-d0d2b5ec9a17'
+  and (
+       url_path ilike '%.php%'     or url_path ilike '/.env%'
+    or url_path ilike '/wp-%'      or url_path ilike '/api/%'
+    or url_path ilike '/admin/%'   or url_path ilike '/config/%'
+    or url_path ilike '/fog/%'     or url_path ilike '%phpinfo%'
+    or url_path ilike '/assets/%'  or url_path ilike '/_astro/%'
+    or url_path ilike '/v1/%'      or url_path ilike '/latest/%'
+  );
+
+-- 再清理因此变空的会话（有真实访问的会话会保留）
+delete from session_data   d where not exists (select 1 from website_event e where e.session_id = d.session_id);
+delete from session_link   d where not exists (select 1 from website_event e where e.session_id = d.session_id);
+delete from session_replay d where not exists (select 1 from website_event e where e.session_id = d.session_id);
+delete from heatmap_event  d where not exists (select 1 from website_event e where e.session_id = d.session_id);
+delete from error_event    d where not exists (select 1 from website_event e where e.session_id = d.session_id);
+delete from revenue        d where not exists (select 1 from website_event e where e.session_id = d.session_id);
+delete from session        s where not exists (select 1 from website_event e where e.session_id = s.session_id);
+```
+
+实测（2026-12-08）：删除事件 53 条、空会话 35 个。清理后需 `sudo systemctl restart umami`，侧边栏数字要重新 `pnpm build` 才更新快照。
+
+### 7.4 换域名时注意
+
+- `src/config/analyticsConfig.ts` 的 `scriptUrl` / `replaysScriptUrl` 必须同步改为 HTTPS 域名，否则混合内容拦截会让统计归零；
+- Umami 后台站点 Domain 更新为新域名，并考虑给脚本加 `data-domains` 限定来源；
+- `localStorage` 标记按域名生效，新域名需重设一次；`IGNORE_IP` 不受影响。
