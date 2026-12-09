@@ -73,7 +73,8 @@ function getPlainText(html: string): string {
 }
 
 // 格式化日期
-// 本地 API 使用 formatDynamicDate（带时区转换）
+// 本地 API 的动态时间以站点本地墙钟写入、按 UTC 存储，
+// 因此按 UTC 取回墙钟展示，避免再叠加站点时区偏移（与详情页保持一致）
 // 第三方 API 和 Memos 使用浏览器本地时区，不做额外转换
 function formatDate(timestamp: number): string {
 	if (apiUrl.startsWith("http") || memos?.enable) {
@@ -85,7 +86,7 @@ function formatDate(timestamp: number): string {
 			minute: "2-digit",
 		});
 	}
-	return formatDynamicDate(new Date(timestamp));
+	return formatDynamicDate(new Date(timestamp), "UTC");
 }
 </script>
 

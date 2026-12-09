@@ -95,7 +95,12 @@ export function formatDateI18nWithTime(dateInput: Date | string): string {
 	return formatDateI18n(dateInput, true);
 }
 
-export function formatDynamicDate(dateInput: Date | string): string {
+// 可选的 timeZone 覆盖站点时区：动态时间以站点本地墙钟写入、按 UTC 存储，
+// 需要展示作者填写的时间时传入 "UTC" 取回原始墙钟
+export function formatDynamicDate(
+	dateInput: Date | string,
+	timeZone?: string,
+): string {
 	if (!dateInput) return "";
 
 	if (typeof dateInput === "string") {
@@ -121,7 +126,7 @@ export function formatDynamicDate(dateInput: Date | string): string {
 		minute: "2-digit",
 		second: "2-digit",
 		hourCycle: "h23",
-		timeZone: siteConfig.timezone || "UTC",
+		timeZone: timeZone || siteConfig.timezone || "UTC",
 	};
 
 	const parts = new Intl.DateTimeFormat("en-CA", options).formatToParts(date);
