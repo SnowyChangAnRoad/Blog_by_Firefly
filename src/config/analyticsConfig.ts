@@ -13,6 +13,8 @@ export const analyticsConfig: AnalyticsConfig = {
 		scriptUrl: "http://124.223.166.233/stats/script.js",
 		// 自建 Umami 会话回放脚本地址
 		replaysScriptUrl: "http://124.223.166.233/stats/recorder.js",
+		// 只在这个主机名上上报，换域名时同步修改，留空则不限
+		domains: "124.223.166.233",
 		// 是否追踪出站链接
 		trackOutboundLinks: true,
 		// 是否收集浏览器性能指标
