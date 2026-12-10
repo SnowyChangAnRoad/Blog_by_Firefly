@@ -4,7 +4,7 @@
 > 站点：`http://124.223.166.233`（无域名，HTTP）
 > 统计后台：`http://124.223.166.233/stats`
 > 记录日期：2026-11-16
-> 状态：**已结论**（2026-12-08），时区口径正常，垃圾数据已清理，见第七节
+> 状态：**已结案**（2026-12-10），根因为数据库会话时区错配导致写入整体早 8 小时，已修复，见 [UMAMI_PLAN.md](UMAMI_PLAN.md) 第九节
 
 ---
 
@@ -15,7 +15,7 @@
 - 本地 10:00 左右的访问，在图表上显示在凌晨 `00:00am` 附近。
 - 后台 `Settings` 中已选择正确时区，服务器系统时区也是 `Asia/Shanghai`。
 - 数据本身能正常统计（Overview 有 Visitors / Views）。
-- **2026-12-08 结论**：`created_at` 为 `timestamptz`，前端请求带 `timezone=Etc/GMT-8`（IANA 写法即 UTC+8），图表口径正常。此前看到的「凌晨访问」经查是真实凌晨访客与扫描器，不是 8 小时错位。
+- **2026-12-10 结论**：确实存在 8 小时偏移。Umami 写入 UTC 时刻字面量，而数据库会话时区为 `Asia/Shanghai`，被当成本地时间解析，存储整体早 8 小时。修复方式：`ALTER DATABASE umami SET timezone TO 'UTC'` 并重启 umami。2026-12-08 的「口径正常」结论作废。
 
 ### 问题 2：Realtime 页面柱状图空白
 
@@ -136,12 +136,14 @@ psql "postgresql://umami:<密码>@localhost:5432/umami" -c "
 ```
 
 - `local_time` 与实际访问时间一致 → 存储正确，问题在 UI 层。
-- 差 8 小时 → 写入端时区仍是 UTC，需要继续查 `TZ` 是否真正进入进程：
+- 差 8 小时（通常是早 8 小时）→ 写入端提交的是 UTC 时刻，而数据库会话时区是东八区，PG 按本地时间解析。修复：
 
   ```bash
-  sudo systemctl show umami -p EnvironmentFiles
-  tr '\0' '\n' < /proc/$(pgrep -f standalone/server.js | head -1)/environ | grep -E 'TZ|PORT|HOSTNAME'
+  sudo -u postgres psql -d umami -c "ALTER DATABASE umami SET timezone TO 'UTC';"
+  sudo systemctl restart umami
   ```
+
+  `TZ` 环境变量只影响 Node 进程，与写库时区无关，不要去改它。
 
 ### 2. 是否是「站点级时区」而非「用户偏好」
 

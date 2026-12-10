@@ -157,7 +157,8 @@ PORT=3001
 HOSTNAME=127.0.0.1
 NODE_ENV=production
 HOME=/home/ubuntu
-# 时区：不设置时图表按 UTC 分桶，东八区会看到时间整体偏移
+# 进程时区：只影响 Node 的日志与格式化，不决定写库时区
+# 写库时区由数据库会话时区决定，必须为 UTC，见「常见问题」
 TZ=Asia/Shanghai
 ```
 
@@ -299,29 +300,45 @@ pnpm build
 
 ### 常见问题
 
-#### 图表时间整体偏移 8 小时
+#### 时间整体偏移 8 小时（2026-12-10 已定位并修复）
 
-现象：本地 10:00 的访问，在图表上落在 02:00 附近（或凌晨 00:00）。
+现象：真实 11:00 的访问显示在 03:00；Realtime 长期空白；直接查库时 `created_at at time zone 'Asia/Shanghai'` 比真实时间早 8 小时。
 
-原因：容器/进程时区是 UTC，图表按 UTC 分桶。
+原因：写入链路时区错配。Umami 写库时提交的是 **UTC 时刻的字面量**，而 PostgreSQL 会话时区默认继承系统时区（`Asia/Shanghai`），PG 把该时刻当成北京时间解析，存储瞬间整体回退 8 小时。
 
-处理：
+`/etc/umami.env` 的 `TZ` 只作用于 Node 进程，**管不到数据库连接**，所以「已经配了 `TZ=Asia/Shanghai`」并不代表写入正确。
+
+处理：数据库会话时区必须是 UTC，展示时区交给后台的用户/站点时区。
 
 ```bash
-sudo timedatectl set-timezone Asia/Shanghai
-sudo timedatectl status
-
-# 给 Umami 进程加时区（写入环境文件后重启）
-echo 'TZ=Asia/Shanghai' | sudo tee -a /etc/umami.env
+sudo -u postgres psql -d umami -c "show timezone;"
+sudo -u postgres psql -d umami -c "ALTER DATABASE umami SET timezone TO 'UTC';"
 sudo systemctl restart umami
-
-# 可选：让 PostgreSQL 会话时区也用东八区
-psql "postgresql://umami:密码@localhost:5432/umami" -c "ALTER DATABASE umami SET timezone TO 'Asia/Shanghai';"
+sudo -u postgres psql -d umami -c "show timezone;"   # 期望 UTC
 ```
 
-历史数据按 UTC 存储，改时区后展示会一并校正，不需要重算。
+验证：改完访问一次站点，`created_at at time zone 'Asia/Shanghai'` 应与 `date` 一致，且 Realtime 能出现这次访问。
 
-> 2026-12-08 复核：本站图表口径实际是正常的（前端请求 `timezone=Etc/GMT-8`，即 UTC+8），未见 8 小时错位；「凌晨访问」的真实来源是扫描器与真实凌晨访客，详见 [UMAMI_ISSUES.md](UMAMI_ISSUES.md) 第七节。
+注意：
+
+- 只影响新连接，必须 `restart`，`reload` 无效；
+- 只影响新写入，历史行仍带旧偏移，需平移或清理（见下）；
+- 属于**数据库级**配置，`pg_dump` 单库备份不含它，重建数据库后要重新执行。
+
+历史数据处理（二选一）：
+
+```sql
+-- 平移（先确认整表偏移一致）
+update website_event set created_at = created_at + interval '8 hours';
+update session       set created_at = created_at + interval '8 hours';
+```
+
+```sql
+-- 或清空重来
+truncate website_event, session;
+```
+
+> 2026-12-08 曾得出「时区口径正常」的结论，已被本次排查推翻；当时的「凌晨访问」一部分是扫描器，另一部分正是这里的 8 小时偏移。
 
 #### Realtime 图表空白，但概览有数据
 
@@ -335,6 +352,7 @@ psql "postgresql://umami:密码@localhost:5432/umami" -c "ALTER DATABASE umami S
   timedatectl status
   ```
 
+- 若 `date` 正常但实时始终为空 → 先查写入是否整体偏移 8 小时（见上一节），偏移会让访问落在 30 分钟窗口之外。
 - 若完全看不到 `/stats/api` 请求 → 浏览器插件拦截或页面未登录成功。
 
 #### 实时与图表同时异常：检查启动方式
@@ -452,3 +470,12 @@ pnpm build
 2. 服务器：注释或删除 Nginx 的 `location /stats`，`sudo systemctl disable --now umami`。
 3. 如不再需要统计，`sudo apt remove --purge postgresql` 并删除 `/opt/umami`。
 4. 历史数据在 PostgreSQL 中，回滚站点不会删除；需要保留时先 `pg_dump`。
+
+## 九、2026-12-10 修复记录
+
+- **现象**：图表时间比真实时间早 8 小时，Realtime 长期空白，直查库时间同样偏早；库内混入大量扫描器会话。
+- **根因**：数据库会话时区为 `Asia/Shanghai`，而 Umami 写入的是 UTC 时刻字面量，被 PG 当成本地时间解析，存储整体回退 8 小时。
+- **改动**：`ALTER DATABASE umami SET timezone TO 'UTC'` 并 `systemctl restart umami`；`/etc/umami.env` 的 `TZ=Asia/Shanghai` 保持不变（只影响进程）。
+- **验证**：改后访问站点，`created_at at time zone 'Asia/Shanghai'` 与 `date` 一致，Realtime 正常出现记录。
+- **数据清理**：按「日志 UA 交叉验证 + 设备指纹」删除扫描器会话 40 个（`Android 1600x1200`、`800x600`、`en-US` 等特征），剩余 40 个会话 / 52 条事件为真实访问。
+- **遗留**：剩余历史事件仍带 8 小时偏移，按「常见问题 › 时间整体偏移」中的平移或清空方案处理。

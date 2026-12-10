@@ -465,8 +465,8 @@ docs/
 | 首页 404 | Nginx `root` 是否指向 `/var/www/blog_firefly/dist`，`dist/index.html` 是否存在 |
 | 构建报 `CannotFetchFontFile` / 字体下载失败 | 多为服务器访问 `cdn.jsdelivr.net` 临时失败，可先重试；持续失败时考虑自托管字体或配置可用的网络代理 |
 | `/stats` 返回 404 | Nginx `location` 必须写 `/stats`（无尾斜杠）；写成 `/stats/` 时 Next 重定向到 `/stats` 后会落空 |
-| Umami 图表时间偏移 | 检查 `/etc/umami.env` 的 `TZ=Asia/Shanghai`、系统时区、后台站点时区，见 [UMAMI_ISSUES.md](UMAMI_ISSUES.md) |
-| Umami Realtime 空白 | 确认用 standalone server 启动、Nginx 已关 `proxy_buffering`，见 [UMAMI_ISSUES.md](UMAMI_ISSUES.md) |
+| Umami 图表时间偏移 | 数据库会话时区必须为 UTC（`ALTER DATABASE umami SET timezone TO 'UTC'` 后重启 umami），`TZ` 只影响进程，见 [UMAMI_PLAN.md](UMAMI_PLAN.md) 常见问题 |
+| Umami Realtime 空白 | 先查数据库时区是否为 UTC（偏移会让访问落在 30 分钟窗口外），再确认用 standalone server 启动、Nginx 已关 `proxy_buffering` |
 | 侧边栏没有访问量 | 服务器是否配置 `~/.umami-stats.env`，构建日志是否有 `[UMAMI-STATS]` 输出 |
 | Pages 出现 `.env` / `*.php` 等路径 | 扫描器命中 404 页并执行了统计脚本；404 页已关闭统计，见 [UMAMI_ISSUES.md](UMAMI_ISSUES.md) 第七节 |
 
@@ -713,6 +713,8 @@ sudo systemctl start artalk
 
 `/etc/umami.env`（root 600）：`BASE_PATH=/stats`、`DATABASE_URL`、`APP_SECRET`、`PORT=3001`、`HOSTNAME=127.0.0.1`、`HOME=/home/ubuntu`、`TZ=Asia/Shanghai`；可选 `IGNORE_IP`（逗号分隔 IP/CIDR，排除自己的访问，见 [UMAMI_ISSUES.md](UMAMI_ISSUES.md) 第七节）。
 
+数据库会话时区必须为 UTC（`ALTER DATABASE umami SET timezone TO 'UTC'` 后重启 umami），否则写入时间整体回退 8 小时；`TZ` 只影响 Node 进程，不决定写库时区。
+
 启动命令必须是 standalone server：
 
 ```ini
@@ -775,7 +777,7 @@ UMAMI_WEBSITE_ID=320a53f1-31c8-426b-9c13-d0d2b5ec9a17
 | --- | --- |
 | `/stats` 404 | `location` 写 `/stats`，不能带尾斜杠 |
 | 前端资源 404 / 页面错乱 | 必须用 standalone server 启动，并确认 `.next/standalone/.next/static`、`public` 已复制 |
-| 图表时间偏移 | 系统时区、`/etc/umami.env` 的 `TZ`、后台站点时区三处都要为东八区 |
+| 图表时间偏移 | 数据库会话时区必须为 UTC；`/etc/umami.env` 的 `TZ` 只影响进程，不决定写入时区 |
 | Realtime 空白 | Nginx 需 `proxy_buffering off` + `proxy_read_timeout`，且必须 standalone 启动 |
 | 侧边栏无数字 | 是否加载了 `~/.umami-stats.env`，构建日志有无 `[UMAMI-STATS]` |
 
