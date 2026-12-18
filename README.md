@@ -2,7 +2,7 @@
 
 基于 [Firefly](https://github.com/CuteLeaf/Firefly) 模板二次开发的个人博客，已完成从旧 FastAPI 站点的内容迁移，部署在自有云服务器上，以纯静态方式运行。
 
-- 站点地址：<http://124.223.166.233/>
+- 站点地址：<https://snowy.xz.cn/>
 - 站点标题：SnowyChangAnRoad
 - 当前分支：`migrate/blog`
 - 运行形态：Nginx 静态托管 + Artalk 评论后端 + 自建 Umami 统计后端，站点本身不需要 Node/Python/数据库
@@ -121,7 +121,7 @@ pnpm dev          # http://localhost:4321
 访问统计使用自建 Umami，后端由 systemd 常驻在 `127.0.0.1:3001`，通过 Nginx 反代到 `/stats`，数据存放在本地 PostgreSQL。
 
 - 前端配置：`src/config/analyticsConfig.ts` 的 `umamiAnalytics`（`websiteId` 为空时不注入脚本）
-- 仪表盘：`http://124.223.166.233/stats`
+- 仪表盘：`https://snowy.xz.cn/stats`
 - 统计范围：全站 UV / PV，以及每篇文章的 UV / PV
 - 与 Artalk 的 PV 相互独立，Artalk 只负责评论与展示
 - 侧边栏「站点统计」的累计访客数 / 浏览量是**构建期快照**，由 `scripts/fetch-umami-stats.ts` 查库生成，只在 `pnpm build` 后更新
@@ -134,6 +134,7 @@ pnpm dev          # http://localhost:4321
 | --- | --- |
 | [docs/TEMPLATE.md](docs/TEMPLATE.md) | Firefly 模板使用说明（原 README，介绍模板结构、配置、写作与发布） |
 | [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) | 首次部署、Nginx、域名切换、Artalk 与 Umami 安装 |
+| [docs/DOMAIN_MIGRATION.md](docs/DOMAIN_MIGRATION.md) | 域名切换与 HTTPS 迁移的任务清单与验收命令 |
 | [docs/MAINTENANCE.md](docs/MAINTENANCE.md) | 日常维护：发布文章、动态、相册、音乐、模板更新、备份回滚、排错 |
 | [docs/MIGRATION_PLAN.md](docs/MIGRATION_PLAN.md) | 从旧 FastAPI 站点迁移的决策与执行记录 |
 | [docs/ARTALK_PLAN.md](docs/ARTALK_PLAN.md) | Artalk 接入的决策、服务器步骤与仓库改动 |
@@ -142,8 +143,8 @@ pnpm dev          # http://localhost:4321
 
 ## 已知限制
 
-- 暂无域名，站点通过 `http://124.223.166.233` 访问；管理员后台与评论 API 使用 `8080` 端口，部分受限网络可能拦截该端口。
-- HTTP 明文传输，Artalk 管理员密码与会话不具备传输加密；长期建议配置域名并启用 HTTPS。
+- 已启用 HTTPS：`https://snowy.xz.cn` 为主址，`www` 与旧 IP 均 301 到裸域，证书由 certbot 自动续期。
+- 评论 API 由主站 `/comments` 反代，原 `8080` 端口已下线。
 - RSS、Sitemap、canonical、OG 图使用 `siteConfig.site_url` 生成，更换 IP 或域名后必须重新构建。
 - 相册原图、文章、动态、音乐不在 Git 中，换机器或重新克隆时需要单独迁移；服务器上禁止执行 `git clean -fdx`。
 - 构建会改写 `src/constants/lqips.json`、`src/constants/github-card-data.json` 等生成文件，提交前注意区分。

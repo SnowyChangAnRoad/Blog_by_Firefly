@@ -203,7 +203,7 @@ ls /var/www/blog_firefly/public/gallery/scenery
 打开 `src/config/siteConfig.ts`，确认：
 
 ```ts
-site_url: "http://124.223.166.233",
+site_url: "https://snowy.xz.cn",
 ```
 
 这个值影响 RSS、Sitemap、OG 图、canonical 等绝对链接，后续更换 IP 或域名时修改后必须重新构建。
@@ -329,7 +329,7 @@ curl -I http://124.223.166.233/ | grep -i cache-control
 - [x] 友链、留言、项目、书签、打赏入口不存在
 - [x] `/rss.xml`、`/atom.xml`、`/sitemap-index.xml`、`/robots.txt` 可访问
 - [x] `/search/` 能搜索到 4 篇文章
-- [x] 查看网页源码，canonical / OG 链接为 `http://124.223.166.233/...`
+- [x] 查看网页源码，canonical / OG 链接为 `https://snowy.xz.cn/...`
 - [x] 刷新首页/相册后控制台没有 `Layout.*.css` 或 `*.js` 的 404
 
 ### 3.1 克隆仍然很慢时的备选方案
@@ -423,35 +423,20 @@ docs/
 
 ---
 
-## 4. 后续切换域名
+## 4. 域名与 HTTPS
 
-当前只有公网 IP，只能使用 HTTP。后续有域名时：
+> 已于 2026-12 完成从 `http://124.223.166.233` 到 `https://snowy.xz.cn` 的迁移，完整清单与命令见 [DOMAIN_MIGRATION.md](DOMAIN_MIGRATION.md)。
 
-1. 域名解析 A 记录指向 `124.223.166.233`。
-2. 修改 `src/config/siteConfig.ts`：
+当前对外形态：`https://snowy.xz.cn` 为主址，`www` 与旧 IP 全部 301 到裸域，证书由 certbot 自动续期。
 
-   ```ts
-   site_url: "https://<域名>",
-   ```
+改动域名时（换域名或新增域名）需要同步的六处：
 
-3. 修改 Nginx 与统计相关配置：
-
-   ```nginx
-   server_name <域名>;
-   ```
-
-   同时把 `src/config/analyticsConfig.ts` 里的 `scriptUrl`、`replaysScriptUrl` 从 `http://124.223.166.233/stats/...` 改成 `https://<域名>/stats/...`，否则 HTTPS 页面会按混合内容拦截统计脚本。
-
-4. 申请证书并启用 HTTPS：
-
-   ```bash
-   sudo apt install -y certbot python3-certbot-nginx
-   sudo certbot --nginx -d <域名>
-   ```
-
-5. 重新构建：`pnpm build`。
-6. 确认 80 端口跳转到 443。
-7. 视需要更新 Artalk 的 `trusted_domains`（见第 8 节）。
+1. DNS A 记录指向 `124.223.166.233`（裸域与 www 都要）；
+2. `src/config/siteConfig.ts` 的 `site_url`；
+3. `src/config/analyticsConfig.ts` 的 `scriptUrl`、`replaysScriptUrl`、`domains`，否则 HTTPS 页面会按混合内容拦截统计脚本；
+4. `src/config/commentConfig.ts` 的 `artalk.server`；
+5. Nginx `server_name` 与证书（`sudo certbot --nginx -d <域名>`）；
+6. `/etc/artalk/artalk.yml` 的 `trusted_domains`（见 8.3），改完 `sudo systemctl restart artalk`。
 
 > `site_url` 改动后必须重新构建，否则 RSS、Sitemap、canonical 仍指向旧地址。
 
@@ -479,7 +464,8 @@ docs/
 | 项 | 值 |
 | --- | --- |
 | 公网 IP | `124.223.166.233` |
-| `siteConfig.site_url` | `http://124.223.166.233` |
+| 主域名 | `https://snowy.xz.cn`（`www` 与旧 IP 均 301 到裸域） |
+| `siteConfig.site_url` | `https://snowy.xz.cn` |
 | 部署分支 | `migrate/blog` |
 | 仓库 | `https://github.com/SnowyChangAnRoad/Blog_by_Firefly.git` |
 | 克隆方式 | 稀疏浅克隆（`--filter=blob:none --sparse`，不检出 `public/pio`） |
@@ -488,12 +474,12 @@ docs/
 | 不入 Git 的内容 | `src/content/posts/`、`src/content/dynamic/`、`public/gallery/`、`public/assets/music/` |
 | 页面开关 | 动态、相册、关于、留言板开启；友链、项目、书签、打赏等关闭 |
 | 评论 | Artalk，留言板与文章启用，动态评论关闭 |
-| Artalk 后端 | `http://124.223.166.233:8080` → `127.0.0.1:23366`（systemd） |
+| Artalk 后端 | `https://snowy.xz.cn/comments` → `127.0.0.1:23366`（systemd，8080 端口已下线） |
 | Umami 后端 | `127.0.0.1:3001`（systemd `umami.service`，standalone server），Nginx 反代到 `/stats` |
 | Umami 数据 | 本机 PostgreSQL，库 `umami` |
 | Umami Website ID | `320a53f1-31c8-426b-9c13-d0d2b5ec9a17` |
 | 访问量快照 | `~/.umami-stats.env` → `src/constants/umami-stats.json`（已 gitignore） |
-| 访问协议 | HTTP（无域名，暂不启用 HTTPS） |
+| 访问协议 | HTTPS（certbot / Let's Encrypt 自动续期），80 端口 301 跳转 |
 
 ---
 
@@ -517,7 +503,7 @@ docs/
 
 ## 8. Artalk 评论系统（留言板 + 文章）
 
-评论后端单独运行，站点仍是纯静态；`commentConfig.type = "artalk"`，前端向 `http://124.223.166.233:8080` 请求 API。
+评论后端单独运行，站点仍是纯静态；`commentConfig.type = "artalk"`，前端向 `https://snowy.xz.cn/comments` 请求 API，由主站 443 反代到 `127.0.0.1:23366`。
 
 ### 8.1 安装二进制
 
@@ -570,11 +556,12 @@ port: 23366
 site_default: SnowyChangAnRoad
 
 trusted_domains:
-  - http://124.223.166.233
+  - https://snowy.xz.cn
+  - https://www.snowy.xz.cn
 ```
 
 - `site_default` 必须与 `siteConfig.title` 完全一致，否则后台看不到评论。
-- `trusted_domains` 写前端站点地址，80 端口不用写端口号。以后换 IP 或域名必须同步修改并重启。
+- `trusted_domains` 写前端站点地址，带协议不带路径、不带端口。以后换域名必须同步修改并重启，否则前端请求会被 CORS 拦截。
 
 权限：
 
@@ -626,23 +613,19 @@ sudo -u artalk /usr/bin/artalk admin -w /var/lib/artalk -c /etc/artalk/artalk.ym
 
 按提示设置用户名与密码，密码会以哈希形式存入数据库。
 
-### 8.6 Nginx 8080 反向代理
+### 8.6 Nginx 反代（/comments）
 
-`/etc/nginx/conf.d/artalk.conf`：
+8080 独立端口已下线，Artalk 由主站 443 的 `/comments/` 反代，配置写在 `blog_firefly.conf` 的主 server 块内（见 [DOMAIN_MIGRATION.md](DOMAIN_MIGRATION.md) 第 4 节）：
 
 ```nginx
-server {
-    listen 8080;
-    server_name 124.223.166.233;
-
-    location / {
-        proxy_redirect off;
-        proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto $scheme;
-        proxy_pass http://127.0.0.1:23366/;
-    }
+location /comments/ {
+    proxy_pass http://127.0.0.1:23366/;   # 结尾斜杠不能少，用于剥掉 /comments 前缀
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    client_max_body_size 10m;
 }
 ```
 
@@ -650,21 +633,17 @@ server {
 sudo nginx -t && sudo systemctl reload nginx
 ```
 
-云安全组放行 TCP 8080；Ubuntu 还要 `sudo ufw allow 8080/tcp`。
-
 验证：
 
 ```bash
-curl -I http://124.223.166.233:8080/
+curl -I https://snowy.xz.cn/comments/api/v2/conf
 ```
-
-再用手机流量访问一次，确认非 80/443 端口没有被运营商或公共网络拦截。
 
 ### 8.7 前端配置（仓库内）
 
 | 文件 | 值 |
 | --- | --- |
-| `src/config/commentConfig.ts` | `type: "artalk"`，`artalk.server: "http://124.223.166.233:8080"` |
+| `src/config/commentConfig.ts` | `type: "artalk"`，`artalk.server: "https://snowy.xz.cn/comments"` |
 | `src/config/siteConfig.ts` | `pages.guestbook: true` |
 | `src/config/navBarConfig.ts` | 导航包含「留言」 |
 | `src/config/dynamicConfig.ts` | `showComment: false` |
@@ -706,7 +685,7 @@ sudo systemctl start artalk
 | 启动 | systemd `umami.service`：`node .next/standalone/server.js` |
 | 监听 | `127.0.0.1:3001`（未暴露公网） |
 | 数据库 | 本机 PostgreSQL，库 `umami` |
-| 入口 | Nginx `location /stats` → `http://124.223.166.233/stats` |
+| 入口 | Nginx `location /stats` → `https://snowy.xz.cn/stats` |
 | 前端 | `src/config/analyticsConfig.ts` 的 `umamiAnalytics` |
 
 ### 9.2 环境文件
@@ -755,7 +734,7 @@ location /stats {
 
 ```bash
 sudo nginx -t && sudo systemctl reload nginx
-curl -I http://124.223.166.233/stats      # 期望 200
+curl -I https://snowy.xz.cn/stats      # 期望 200
 ```
 
 ### 9.4 构建期访问量快照

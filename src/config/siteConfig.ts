@@ -42,7 +42,7 @@ export const siteConfig: SiteConfig = {
 	subtitle: "blog",
 
 	// 站点 URL
-	site_url: "http://124.223.166.233",
+	site_url: "https://snowy.xz.cn",
 
 	// 站点描述
 	description:
