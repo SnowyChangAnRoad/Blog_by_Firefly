@@ -36,19 +36,44 @@ const replaysBlockSelector = replays?.blockSelector?.trim();
 	;(() => {
 		const ua = navigator.userAgent || ""
 		const isAndroid = /Android/i.test(ua)
+		const isIOS = /iPhone|iPad|iPod/i.test(ua)
 		const uaData = navigator.userAgentData
+
+		// 软件渲染器只出现在无头浏览器 / 虚拟机，真机是 Adreno / Mali / Apple GPU；取不到就不拦
+		const isSoftwareGL = (() => {
+			try {
+				const gl = document.createElement("canvas").getContext("webgl")
+				const ext = gl && gl.getExtension("WEBGL_debug_renderer_info")
+				const renderer = ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : ""
+				return /SwiftShader|llvmpipe|Software Rasterizer|Basic Render Driver/i.test(renderer)
+			} catch {
+				return false
+			}
+		})()
+
+		// UA 自称移动端，主指针却不是粗触点 → 桌面浏览器伪装
+		const isCoarsePointer = window.matchMedia("(pointer: coarse)").matches
 
 		// Umami 发送前的回调：返回假值即丢弃该条记录，用于过滤伪造 UA 的无头浏览器
 		window.__umamiBeforeSend = (_type, payload) => {
 			// 自动化框架：Playwright / Puppeteer / Selenium 默认会暴露 webdriver
 			if (navigator.webdriver === true) return false
 			if (/HeadlessChrome/i.test(ua)) return false
+			// 缺少浏览器内核标识：真实浏览器的 UA 必含 AppleWebKit / Gecko / Firefox
+			if (/^Mozilla\/5\.0/.test(ua) && !/AppleWebKit\/|Gecko\/|Firefox\//.test(ua)) return false
 			// UA 自称 Android 却没有触摸能力 → 桌面环境伪造 UA
 			if (isAndroid && navigator.maxTouchPoints === 0) return false
 			// Client Hints 显示桌面平台，与 Android UA 矛盾
 			if (isAndroid && uaData && /^(Windows|macOS|Linux|Chrome OS)$/i.test(uaData.platform)) {
 				return false
 			}
+			// iOS 设备一定有触摸能力，桌面环境伪造 iOS UA 时 maxTouchPoints 为 0
+			if (isIOS && navigator.maxTouchPoints === 0) return false
+			// 真实 iPhone / iPad 的 CSS 宽度不会超过 1400px
+			if (isIOS && screen.width > 1400) return false
+			// 移动 UA 却由软件渲染器或精细指针发起 → 无头浏览器伪装
+			if ((isAndroid || isIOS) && isSoftwareGL) return false
+			if ((isAndroid || isIOS) && !isCoarsePointer) return false
 			if (!payload.language) return false
 			return payload
 		}

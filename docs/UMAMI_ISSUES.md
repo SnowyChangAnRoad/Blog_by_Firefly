@@ -1,10 +1,10 @@
 # Umami 待解决问题记录
 
 > 用途：记录自建 Umami 两个图表问题的现象、已做检查与后续排查方向，避免上下文丢失。
-> 站点：`http://124.223.166.233`（无域名，HTTP）
-> 统计后台：`http://124.223.166.233/stats`
-> 记录日期：2026-11-16
-> 状态：**已结案**（2026-12-10），根因为数据库会话时区错配导致写入整体早 8 小时，已修复，见 [UMAMI_PLAN.md](UMAMI_PLAN.md) 第九节
+> 站点：`https://snowy.xz.cn`（2026-12-18 起，原 `http://124.223.166.233`）
+> 统计后台：`https://snowy.xz.cn/stats`
+> 记录日期：2026-11-16（最后更新 2026-12-23）
+> 状态：图表时区问题**已结案**（2026-12-10）；扫描器记录按第七、八节持续处置
 
 ---
 
@@ -298,3 +298,84 @@ delete from session        s where not exists (select 1 from website_event e whe
 - `src/config/analyticsConfig.ts` 的 `scriptUrl` / `replaysScriptUrl` 必须同步改为 HTTPS 域名，否则混合内容拦截会让统计归零；
 - Umami 后台站点 Domain 更新为新域名，并考虑给脚本加 `data-domains` 限定来源；
 - `localStorage` 标记按域名生效，新域名需重设一次；`IGNORE_IP` 不受影响。
+
+---
+
+## 八、2026-12-23：第三轮扫描器处置
+
+### 8.1 现象与证据
+
+近 10 条「国内凌晨、仅访问 `/`」记录。把 Nginx 日志按时间与 UA 对齐后，全部落在云主机代理池上：
+
+| 时间（12-23） | 出口 IP | UA | 判定 |
+| --- | --- | --- | --- |
+| 03:25 / 03:47 / 04:36 | `220.196.160.144` / `129.211.167.200` / `43.144.106.92` | Mac OS X 10_15_7 / Chrome 131 | 同一 UA 换三个 IP 的代理池 |
+| 06:40 / 06:51 / 07:00 | `180.101.244.14` / `220.196.160.73` / `180.101.245.251` | `iPhone OS 13_2_3`（2019 年 UA） | 假 iPhone；`.14` 同 IP 先发过 `zgrab/0.x` |
+| 13:27 / 13:39 / 13:51 | `98.81.224.44` / `3.81.54.161` / `54.209.177.95` | `iPhone OS 18_7_8` / Version 26.0 | AWS EC2，伪造 iOS，屏幕报 `1920x1080` |
+| 10:02 | `171.13.14.75` 及同段 4 个 IP | Chrome/151 | 并行整站采集器 |
+
+近七天 69 个会话中约 36 个可确认为机器人，真实访客约 3–5 人/天。
+
+### 8.2 处置
+
+**（1）前端补 iOS 一致性校验**（`src/components/analytics/UmamiAnalytics.astro`）
+
+在 `__umamiBeforeSend` 中新增两条，命中即丢弃：
+
+- `/iPhone|iPad|iPod/` 且 `navigator.maxTouchPoints === 0`（桌面伪造 iOS UA）；
+- `/iPhone|iPad|iPod/` 且 `screen.width > 1400`（iPhone 不可能这么宽）。
+
+**（2）Nginx 从「双空拦截」升级为「来源必须本站」**
+
+```nginx
+map $http_origin $umami_origin_ok      { default 0; "~*^https://snowy\.xz\.cn$" 1; }
+map $http_referer $umami_referer_ok    { default 0; "~*^https?://snowy\.xz\.cn(/|$)" 1; }
+map "$umami_origin_ok$umami_referer_ok" $umami_bad_sender { default 0; "00" 1; }
+map $http_accept_language $umami_no_lang { default 0; "" 1; }
+```
+
+`location = /stats/api/send` 依次判断 `$umami_block_ua`、`$umami_bad_sender`、`$umami_no_lang`，再进 `limit_req`；原 `$umami_reject_no_origin` 可保留也可删除。
+
+**（3）清理历史数据**
+
+按六类删除事件后清空会话：iOS UA + 桌面分辨率、`800x600`、`1080x1920`、单会话 ≥20 页、海外机房城市（Ashburn / Reston / Boardman / Paris / Haarlem / Groningen / Helsinki / Falkenstein 等）、已证实时段（03:00–05:00、06:30–07:10、10:00–10:05）。删除后重启 `umami`，侧边栏数字需重新 `pnpm build`。
+
+### 8.3 验证
+
+- 19:48 真实访客（西安、Android 17、`367x814`、Quark）正常入库，未被误伤；
+- 伪造请求返回 403、假站点 ID 返回 400，规则链路正常；
+- 当前 403 全部来自自测 `curl`，尚无真实机器人被拦的样本。
+
+### 8.4 遗留
+
+- ~~8 条 `430x932` 的凌晨记录~~ 已并入 8.5 全量审核并删除；
+- `zgrab`、`masscan` 等扫描器 UA 尚未加入黑名单；
+- 需观察 1–2 天，确认 `night_0_6` 回落、403 开始出现真实拦截。
+
+### 8.5 全量 iOS 审核（同日）
+
+对全部 17 条 iOS 会话复核，判掉 16 条，仅保留 1 条：
+
+| 指纹 | 数量 | 判定依据 |
+| --- | --- | --- |
+| `430x932 / zh-CN` | 14 | 12-04 03:35:57–03:36:24 出现 6 个不同 `session_id`（Umami 的 id 由 websiteId + UA + IP 派生，等价于 6 个出口 IP）；同一 id 跨天回访且只打 `/` |
+| `390x664` | 1 | 4 秒内对 `/archive/` 重复 4 次，间隔 0.27–1.3s |
+| `430x739` | 1 | iOS 无此分辨率 |
+| `390x844 / zh-HK / 广州 / ios-webview` | 1 | 真人（微信内置浏览器，有城市，浏览行为正常） |
+
+处理：删除 16 条会话及事件后重启 `umami`，此后 iOS 基线为 1 条。
+
+### 8.6 后续策略
+
+**（1）前端追加两条环境指纹**（`UmamiAnalytics.astro`，仅对移动 UA 生效）
+
+- WebGL 渲染器命中 `SwiftShader|llvmpipe|Software Rasterizer|Basic Render Driver` → 丢弃；取不到渲染器时不拦，避免误伤 iOS Safari；
+- `matchMedia("(pointer: coarse)")` 为假 → 丢弃（桌面浏览器伪装移动 UA）。
+
+**（2）取舍**
+
+不拦截「移动端 + 无 referrer + 首页」组合，避免误伤书签与手动输入网址的访客；这类残留靠每周审计处理。
+
+**（3）每周巡检**
+
+关注五类信号：iOS 非法分辨率、`800x600` / `1080x1920`、单会话 ≥20 页、同页 5 秒内重复、同一分钟 ≥3 个会话。命中后人工确认再删。
